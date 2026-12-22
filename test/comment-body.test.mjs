@@ -3,18 +3,20 @@ import test from "node:test";
 
 import {
   buildDeploymentTargetsTable,
+  buildPrimaryPreviewSection,
   buildVersionLink,
 } from "../src/services/github/preview-links.ts";
 
-const VERSION_LINK_PATTERN = /\[Version ↗]\(https:\/\/version\.example\.com\)/;
+const VERSION_LINK_PATTERN =
+  /\[Version ↗\]\(https:\/\/version\.example\.com\)/u;
 const ENVIRONMENT_LINK_PATTERN =
-  /\| jarvis \| Environment \| \[staging ↗]\(https:\/\/staging\.example\.com\) \|/;
+  /\| jarvis \| Environment \| \[staging ↗\]\(https:\/\/staging\.example\.com\) \|/u;
 const TAG_LINK_PATTERN =
-  /\| jarvis \| Tag \| \[pr-94 ↗]\(https:\/\/pr-94\.example\.com\) \|/;
+  /\| jarvis \| Tag \| \[pr-94 ↗\]\(https:\/\/pr-94\.example\.com\) \|/u;
 const ESCAPED_TAG_LINK_PATTERN =
-  /\| jarvis \| Tag \| \[release\\\|candidate\\\] ↗]\(https:\/\/release\.example\.com\) \|/;
-const TARGETS_HEADING_PATTERN = /#### Affected deployment targets/;
-const TARGETS_HEADER_PATTERN = /\| Application \| Type \| Target \|/;
+  /\| jarvis \| Tag \| \[release\\\|candidate\\\] ↗\]\(https:\/\/release\.example\.com\) \|/u;
+const TARGETS_HEADING_PATTERN = /#### Affected deployment targets/u;
+const TARGETS_HEADER_PATTERN = /\| Application \| Type \| Target \|/u;
 
 test("shows the version link in the deployment table", () => {
   const body = buildVersionLink({
@@ -72,4 +74,53 @@ test("omits the deployment targets table when no targets were affected", () => {
   ]);
 
   assert.equal(body, undefined);
+});
+
+const COMMIT_SHA = "d".repeat(40);
+const commitUrl = (sha) => `https://github.example.test/acme/web/commit/${sha}`;
+const READY_PRIMARY_ROW =
+  "| host.web.acme | [eph-pr-42 ↗](https://host-tag.example.test) | [`ddddddd`](https://github.example.test/acme/web/commit/dddddddddddddddddddddddddddddddddddddddd) | [Version ↗](https://version.example.test) |";
+const TAG_ORIGIN_PATTERN = /host-tag\.example\.test/u;
+const UNAVAILABLE_PATTERN =
+  /❌ \*\*Unavailable\*\* for host\.web\.acme at \[`ddddddd`\]\(https:\/\/github\.example\.test\/acme\/web\/commit\/d{40}\): Tag \\<b\\> serves snapshot old\./u;
+
+test("links the primary tag next to its immutable version", () => {
+  const section = buildPrimaryPreviewSection(
+    {
+      preview: {
+        applicationUid: "host.web.acme",
+        snapshotId: "snapshot-current",
+        sourceSha: COMMIT_SHA,
+        tagId: "tag-42",
+        tagName: "eph-pr-42",
+        url: "https://host-tag.example.test",
+        versionUrl: "https://version.example.test",
+      },
+      status: "ready",
+    },
+    commitUrl
+  );
+
+  assert.ok(section.split("\n").includes(READY_PRIMARY_ROW), section);
+});
+
+test("an unavailable primary preview shows the reason without any tag link", () => {
+  const section = buildPrimaryPreviewSection(
+    {
+      applicationUid: "host.web.acme",
+      reason: "Tag <b> serves snapshot old.",
+      diagnosticVersionUrl: "https://diag.example.test",
+      sourceSha: COMMIT_SHA,
+      status: "unavailable",
+    },
+    commitUrl
+  );
+
+  assert.match(section, UNAVAILABLE_PATTERN);
+  assert.ok(
+    section.includes(
+      "[Immutable version for diagnosis only](https://diag.example.test)"
+    )
+  );
+  assert.doesNotMatch(section, TAG_ORIGIN_PATTERN);
 });

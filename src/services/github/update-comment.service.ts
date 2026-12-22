@@ -2,6 +2,8 @@ import { getInput } from "@actions/core";
 import { context, getOctokit } from "@actions/github";
 
 import type { PreviewEnvironment } from "../../types/preview-environment";
+import type { PrimaryPreviewStatus } from "../../types/primary-preview";
+import { findLivePullRequestFailure } from "../zephyr/primary-preview";
 import { createComment } from "./create-comment.service";
 import {
   getCommentBody,
@@ -16,8 +18,9 @@ import {
 
 export async function updateComment(
   previewEnvironments: PreviewEnvironment[],
-  prActionType?: "updated" | "closed"
-): Promise<void> {
+  prActionType?: "updated" | "closed",
+  primaryPreview?: PrimaryPreviewStatus
+): Promise<string | undefined> {
   const githubToken = getInput("github_token");
   const octokit = getOctokit(githubToken);
 
@@ -41,48 +44,65 @@ export async function updateComment(
   const currentComment = findCurrentPreviewComment(comments);
   const persistentComment = findPersistentPreviewComment(comments);
 
-  const mergedPreviewEnvironments = mergePreviewEnvironments(
-    currentComment?.body,
-    previewEnvironments
-  );
+  const currentEnvironments =
+    primaryPreview?.status === "unavailable" ? [] : previewEnvironments;
+  const mergedPreviewEnvironments = primaryPreview
+    ? currentEnvironments
+    : mergePreviewEnvironments(currentComment?.body, currentEnvironments);
 
-  const operations = getPreviewCommentOperations(
+  const [operation] = getPreviewCommentOperations(
     managedComments.length > 0,
     prActionType
   );
+  if (!operation) {
+    return;
+  }
+  if (primaryPreview) {
+    const { data } = await octokit.rest.pulls.get({
+      owner,
+      pull_number: prNumber,
+      repo: repoName,
+    });
+    const failure = findLivePullRequestFailure(
+      { headSha: data.head.sha, state: data.state },
+      { sha: payload.pull_request.head.sha, ref: payload.pull_request.head.ref }
+    );
+    if (failure) {
+      return failure;
+    }
+  }
+  if (operation === "create-active") {
+    await createComment(mergedPreviewEnvironments, primaryPreview);
+    return;
+  }
 
-  for (const operation of operations) {
-    if (operation === "create-active") {
-      await createComment(mergedPreviewEnvironments);
-      continue;
+  if (operation === "update-existing") {
+    if (!persistentComment) {
+      throw new Error("Persistent preview comment not found");
     }
 
-    if (operation === "update-existing") {
-      if (!persistentComment) {
-        throw new Error("Persistent preview comment not found");
-      }
+    await octokit.rest.issues.updateComment({
+      owner,
+      repo: repoName,
+      comment_id: persistentComment.id,
+      body: getCommentBody(mergedPreviewEnvironments, primaryPreview),
+    });
+  }
 
-      await octokit.rest.issues.updateComment({
-        owner,
-        repo: repoName,
-        comment_id: persistentComment.id,
-        body: getCommentBody(mergedPreviewEnvironments),
-      });
-    }
+  const commentsToDelete =
+    operation === "delete-existing"
+      ? managedComments
+      : managedComments.filter(
+          (comment) => comment.id !== persistentComment?.id
+        );
 
-    const commentsToDelete =
-      operation === "delete-existing"
-        ? managedComments
-        : managedComments.filter(
-            (comment) => comment.id !== persistentComment?.id
-          );
-
-    for (const comment of commentsToDelete) {
-      await octokit.rest.issues.deleteComment({
+  await Promise.all(
+    commentsToDelete.map((comment) =>
+      octokit.rest.issues.deleteComment({
         owner,
         repo: repoName,
         comment_id: comment.id,
-      });
-    }
-  }
+      })
+    )
+  );
 }

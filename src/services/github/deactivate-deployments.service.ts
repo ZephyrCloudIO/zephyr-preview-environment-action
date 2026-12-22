@@ -19,26 +19,28 @@ export async function deactivateDeployments(
 
   const { number: prNumber } = payload.pull_request;
 
-  for (const previewEnvironment of previewEnvironments) {
-    const environmentName = `PR-${prNumber}/${previewEnvironment.projectName}`;
+  await Promise.all(
+    previewEnvironments.map(async (previewEnvironment) => {
+      const environmentName = `PR-${prNumber}/${previewEnvironment.projectName}`;
 
-    const commonParameters = {
-      owner,
-      repo: repoName,
-      description: `Preview environment for PR #${prNumber} / ${previewEnvironment.projectName}`,
-      environment: environmentName,
-    };
+      const commonParameters = {
+        owner,
+        repo: repoName,
+        description: `Preview environment for PR #${prNumber} / ${previewEnvironment.projectName}`,
+        environment: environmentName,
+      };
 
-    const { data: deployments } = await octokit.rest.repos.listDeployments({
-      ...commonParameters,
-    });
+      const { data: deployments } = await octokit.rest.repos.listDeployments({
+        ...commonParameters,
+      });
 
-    const [latestDeployment] = deployments;
+      const [latestDeployment] = deployments;
 
-    await octokit.rest.repos.createDeploymentStatus({
-      ...commonParameters,
-      deployment_id: latestDeployment.id,
-      state: "inactive",
-    });
-  }
+      await octokit.rest.repos.createDeploymentStatus({
+        ...commonParameters,
+        deployment_id: latestDeployment.id,
+        state: "inactive",
+      });
+    })
+  );
 }

@@ -2,10 +2,12 @@ import { getInput } from "@actions/core";
 import { context, getOctokit } from "@actions/github";
 
 import type { PreviewEnvironment } from "../../types/preview-environment";
+import type { PrimaryPreviewStatus } from "../../types/primary-preview";
 import { getCommentBody } from "./get-comment-body.service";
 
 export async function createComment(
-  previewEnvironments: PreviewEnvironment[]
+  previewEnvironments: PreviewEnvironment[],
+  primaryPreview?: PrimaryPreviewStatus
 ): Promise<void> {
   const githubToken = getInput("github_token");
   const octokit = getOctokit(githubToken);
@@ -19,7 +21,7 @@ export async function createComment(
 
   const { number: prNumber } = payload.pull_request;
 
-  const commentBody = getCommentBody(previewEnvironments);
+  const commentBody = getCommentBody(previewEnvironments, primaryPreview);
 
   await octokit.rest.issues.createComment({
     owner,

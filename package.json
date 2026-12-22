@@ -2,6 +2,9 @@
   "name": "zephyr-preview-environments-action",
   "version": "1.0.1",
   "description": "Create preview environments using Zephyr (PR-only action)",
+  "keywords": [],
+  "license": "Apache-2.0",
+  "author": "ZephyrCloudIO",
   "main": "index.js",
   "scripts": {
     "build": "rslib build",
@@ -9,46 +12,43 @@
     "prepare": "husky",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/*.test.mjs"
   },
-  "keywords": [],
-  "author": "ZephyrCloudIO",
-  "license": "Apache-2.0",
-  "packageManager": "pnpm@10.34.9",
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx,json,jsonc,css,scss,md,mdx}": [
+      "pnpm exec ultracite fix"
+    ]
+  },
   "dependencies": {
     "@actions/core": "^3.0.0",
     "@actions/github": "^9.0.0",
-    "zephyr-agent": "1.8.0"
+    "zephyr-agent": "1.11.1"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@rslib/core": "1.0.7",
     "@types/node": "24.13.5",
     "husky": "9.1.7",
     "lint-staged": "16.2.7",
     "typescript": "5.9.3",
-    "ultracite": "7.1.1"
+    "ultracite": "8.4.0"
   },
+  "packageManager": "pnpm@10.34.9",
   "pnpm": {
     "overrides": {
-      "qs": ">=6.14.1",
-      "form-data": "4.0.6",
-      "axios": "1.20.0",
-      "undici": "6.29.1",
-      "@isaacs/brace-expansion": ">=5.0.1",
       "@babel/core": "7.29.17",
       "@eslint/plugin-kit": "^0.7.0",
+      "@isaacs/brace-expansion": ">=5.0.1",
       "adm-zip": "0.6.1",
+      "axios": "1.20.0",
       "brace-expansion": "5.0.13",
+      "follow-redirects@<1.16.0": ">=1.16.0",
+      "form-data": "4.0.6",
       "koa": "3.1.2",
       "picomatch": "^4.0.4",
       "postcss": "8.5.33",
-      "yaml": "2.8.3",
-      "follow-redirects@<1.16.0": ">=1.16.0",
-      "ws@>=8.0.0 <8.21.0": "8.23.0"
+      "qs": ">=6.14.1",
+      "undici": "6.29.1",
+      "ws@>=8.0.0 <8.21.0": "8.23.0",
+      "yaml": "2.8.3"
     }
-  },
-  "lint-staged": {
-    "*.{js,jsx,ts,tsx,json,jsonc,css,scss,md,mdx}": [
-      "pnpm exec ultracite fix"
-    ]
   }
 }

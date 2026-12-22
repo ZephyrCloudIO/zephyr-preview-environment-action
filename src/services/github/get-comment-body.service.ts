@@ -4,19 +4,24 @@ import type {
   PreviewDeploymentTarget,
   PreviewEnvironment,
 } from "../../types/preview-environment";
+import type { PrimaryPreviewStatus } from "../../types/primary-preview";
 import {
   PREVIEW_COMMENT_ACTIVE_MARKER,
   PREVIEW_COMMENT_MARKER,
 } from "./preview-comment";
-import { buildDeploymentTargetsTable, buildVersionLink } from "./preview-links";
+import {
+  buildDeploymentTargetsTable,
+  buildPrimaryPreviewSection,
+  buildVersionLink,
+} from "./preview-links";
 
 const SHORT_COMMIT_HASH_LENGTH = 7;
 const COLLAPSIBLE_THRESHOLD = 3;
 const ZEPHYR_DASHBOARD_URL = "https://app.zephyr-cloud.io/";
 const ENVIRONMENT_DATA_MARKER_PATTERN =
-  /<!-- zephyr-preview-environment-data:([A-Za-z0-9_-]+) -->/g;
+  /<!-- zephyr-preview-environment-data:(?<data>[A-Za-z0-9_-]+) -->/gu;
 const LEGACY_TABLE_ROW_PATTERN =
-  /^\|\s*([^|]+?)\s*\|\s*[^|]*\|\s*\[[^\]]*]\(([^)]+)\)\s*\|$/gm;
+  /^\|\s*(?<project>[^|]+?)\s*\|\s*[^|]*\|\s*\[[^\]]*\]\((?<url>[^)]+)\)\s*\|$/gmu;
 
 function formatUtcTimestamp(timestamp: number): string {
   return new Intl.DateTimeFormat("en-GB", {
@@ -26,15 +31,17 @@ function formatUtcTimestamp(timestamp: number): string {
   }).format(new Date(timestamp));
 }
 
+function getCommitUrl(commitSha: string): string {
+  return `${process.env.GITHUB_SERVER_URL ?? "https://github.com"}/${context.repo.owner}/${context.repo.repo}/commit/${commitSha}`;
+}
+
 function getCommitDetails(): {
   label: string;
   url?: string;
 } {
   const commitSha = context.payload.pull_request?.head?.sha;
   const label = commitSha?.slice(0, SHORT_COMMIT_HASH_LENGTH) ?? "N/A";
-  const url = commitSha
-    ? `${process.env.GITHUB_SERVER_URL ?? "https://github.com"}/${context.repo.owner}/${context.repo.repo}/commit/${commitSha}`
-    : undefined;
+  const url = commitSha ? getCommitUrl(commitSha) : undefined;
 
   return { label, url };
 }
@@ -130,7 +137,7 @@ function getPreviewEnvironmentsFromDataMarkers(
   const previewEnvironments: PreviewEnvironment[] = [];
 
   for (const match of commentBody.matchAll(ENVIRONMENT_DATA_MARKER_PATTERN)) {
-    const encodedEnvironment = match[1];
+    const encodedEnvironment = match.groups?.data;
 
     if (!encodedEnvironment) {
       continue;
@@ -168,8 +175,8 @@ function getPreviewEnvironmentsFromCommentBody(
   const previewEnvironments: PreviewEnvironment[] = [];
 
   for (const match of commentBody.matchAll(LEGACY_TABLE_ROW_PATTERN)) {
-    const projectName = match[1]?.trim();
-    const url = match[2]?.trim();
+    const projectName = match.groups?.project?.trim();
+    const url = match.groups?.url?.trim();
 
     if (projectName && url && projectName !== "Name") {
       previewEnvironments.push({ projectName, urls: [url] });
@@ -199,7 +206,8 @@ export function mergePreviewEnvironments(
 }
 
 export function getCommentBody(
-  previewEnvironments: PreviewEnvironment[]
+  previewEnvironments: PreviewEnvironment[],
+  primaryPreview?: PrimaryPreviewStatus
 ): string {
   const deploymentTargetsTable =
     buildDeploymentTargetsTable(previewEnvironments);
@@ -210,8 +218,12 @@ export function getCommentBody(
     ...getEnvironmentDataMarkers(previewEnvironments),
     `### Deploying with ☁️ [Zephyr Cloud](${ZEPHYR_DASHBOARD_URL})`,
     "The latest preview deployments for this pull request.",
-    "",
-    buildEnvironmentsTable(previewEnvironments),
+    ...(primaryPreview
+      ? ["", buildPrimaryPreviewSection(primaryPreview, getCommitUrl)]
+      : []),
+    ...(previewEnvironments.length > 0
+      ? ["", buildEnvironmentsTable(previewEnvironments)]
+      : []),
     ...(deploymentTargetsTable ? ["", deploymentTargetsTable] : []),
   ].join("\n");
 }
