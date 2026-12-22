@@ -9,10 +9,29 @@ inputs:
   github_token:
     description: "GitHub token for API access"
     required: true
+  primary_application_uid:
+    description: "Application UID of the primary preview host (app.repo.org). Set together with primary_tag, primary_tag_id and primary_tag_url to publish that tag as the primary preview."
+    required: false
+  primary_tag:
+    description: "Name of the Zephyr tag that serves the primary preview."
+    required: false
+  primary_tag_id:
+    description: "ID of the Zephyr tag that serves the primary preview."
+    required: false
+  primary_tag_url:
+    description: "Exact https origin Zephyr returned for the primary preview tag."
+    required: false
+  primary_preview_error:
+    description: "Reason the primary preview could not be built. Marks the primary preview unavailable in the summary."
+    required: false
 
 outputs:
   preview_environments_urls:
     description: "URLs of created preview environments"
+  primary_preview:
+    description: "JSON {applicationUid,tagId,tagName,url,sourceSha,snapshotId,versionUrl} of the verified primary preview. Unset unless the primary preview is ready."
+  primary_preview_error:
+    description: "Why the primary preview is unavailable. Set instead of primary_preview."
 
 runs:
   using: "node24"

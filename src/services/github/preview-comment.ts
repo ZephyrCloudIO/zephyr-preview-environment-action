@@ -5,9 +5,9 @@ export const PREVIEW_COMMENT_ACTIVE_MARKER =
 const PREVIEW_COMMENT_STATUS_MARKER_PREFIX =
   "<!-- zephyr-preview-environments-status:";
 const LEGACY_PREVIEW_COMMENT_TITLE_PATTERN =
-  /^(?:🚀\s*)?\*\*Preview Environment (?:Ready!|Deactivated!)(?: \([^)]+\))?\*\*$|^(?:⏳|❌)\s*\*\*Preview Environment — (?:Awaiting Approval|Deployment Rejected)\*\*$/m;
+  /^(?:🚀\s*)?\*\*Preview Environment (?:Ready!|Deactivated!)(?: \([^)]+\))?\*\*$|^(?:⏳|❌)\s*\*\*Preview Environment — (?:Awaiting Approval|Deployment Rejected)\*\*$/mu;
 const LEGACY_PREVIEW_COMMENT_TABLE_PATTERN =
-  /^\|\s*-{2,}\s*\|\s*-{2,}\s*\|\s*-{2,}\s*\|$/m;
+  /^\|\s*-{2,}\s*\|\s*-{2,}\s*\|\s*-{2,}\s*\|$/mu;
 
 interface PreviewComment {
   body?: null | string;
@@ -18,9 +18,7 @@ interface PreviewComment {
 
 type PullRequestAction = "closed" | "updated" | undefined;
 type PreviewCommentOperation =
-  | "create-active"
-  | "delete-existing"
-  | "update-existing";
+  "create-active" | "delete-existing" | "update-existing";
 
 function getCommentTimestamp(comment: PreviewComment): number {
   return new Date(comment.updated_at ?? comment.created_at).getTime();
@@ -56,7 +54,7 @@ export function findManagedPreviewComments<T extends PreviewComment>(
   comments: T[]
 ): T[] {
   return comments.filter((comment) => {
-    const body = comment.body;
+    const { body } = comment;
 
     return Boolean(
       body &&

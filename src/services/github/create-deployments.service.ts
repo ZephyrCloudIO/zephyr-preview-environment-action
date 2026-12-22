@@ -22,30 +22,32 @@ export async function createDeployments(
     head: { ref },
   } = payload.pull_request;
 
-  for (const previewEnvironment of previewEnvironments) {
-    const environmentName = `PR-${prNumber}/${previewEnvironment.projectName}`;
+  await Promise.all(
+    previewEnvironments.map(async (previewEnvironment) => {
+      const environmentName = `PR-${prNumber}/${previewEnvironment.projectName}`;
 
-    const commonParameters = {
-      owner,
-      repo: repoName,
-      description: `Preview environment for PR #${prNumber} / ${previewEnvironment.projectName}`,
-      environment: environmentName,
-    };
+      const commonParameters = {
+        owner,
+        repo: repoName,
+        description: `Preview environment for PR #${prNumber} / ${previewEnvironment.projectName}`,
+        environment: environmentName,
+      };
 
-    const deployment = await octokit.rest.repos.createDeployment({
-      ...commonParameters,
-      ref,
-      auto_merge: false,
-      required_contexts: [],
-    });
-
-    if ("id" in deployment.data) {
-      await octokit.rest.repos.createDeploymentStatus({
+      const deployment = await octokit.rest.repos.createDeployment({
         ...commonParameters,
-        deployment_id: deployment.data.id,
-        environment_url: previewEnvironment.urls[0],
-        state: "success",
+        ref,
+        auto_merge: false,
+        required_contexts: [],
       });
-    }
-  }
+
+      if ("id" in deployment.data) {
+        await octokit.rest.repos.createDeploymentStatus({
+          ...commonParameters,
+          deployment_id: deployment.data.id,
+          environment_url: previewEnvironment.urls[0],
+          state: "success",
+        });
+      }
+    })
+  );
 }

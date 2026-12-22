@@ -11,12 +11,12 @@ for (const name of ["ZE_SECRET_TOKEN", "ZE_CI_TOKEN", "ZE_SERVER_TOKEN"]) {
   delete process.env[name];
 }
 
-const { getAffectedDeploymentTargets } = await import(
+const { fetchDeployedVersions, findAffectedDeploymentTargets } = await import(
   "../src/services/zephyr/get-affected-deployment-targets.ts"
 );
 
-const MISSING_TOKEN_WARNING = /No Zephyr access token found/;
-const CI_TOKEN_HINT = /ZE_CI_TOKEN/;
+const MISSING_TOKEN_WARNING = /No Zephyr access token found/u;
+const CI_TOKEN_HINT = /ZE_CI_TOKEN/u;
 
 afterEach(() => {
   mock.restoreAll();
@@ -71,14 +71,20 @@ test("queries Zephyr with the resolved access token and keeps only this snapshot
     );
   });
 
-  const targets = await getAffectedDeploymentTargets(deployResult, () =>
+  const lookup = await fetchDeployedVersions(deployResult.snapshot, () =>
     Promise.resolve("access-token")
   );
 
-  assert.deepEqual(targets, {
-    environmentUrls: [],
-    tagUrls: [{ name: "web_feature_octocat", url: "https://tag.example.com" }],
-  });
+  assert.equal(lookup.ok, true);
+  assert.deepEqual(
+    findAffectedDeploymentTargets(lookup.response, "snapshot-current"),
+    {
+      environmentUrls: [],
+      tagUrls: [
+        { name: "web_feature_octocat", url: "https://tag.example.com" },
+      ],
+    }
+  );
   assert.equal(requests.length, 1);
   assert.equal(requests[0].authorization, "Bearer access-token");
   assert.equal(
@@ -96,12 +102,13 @@ test("warns once and skips the lookup when zephyr-agent finds no token", async (
   });
 
   const results = await Promise.all([
-    getAffectedDeploymentTargets(deployResult),
-    getAffectedDeploymentTargets(deployResult),
+    fetchDeployedVersions(deployResult.snapshot),
+    fetchDeployedVersions(deployResult.snapshot),
   ]);
 
-  for (const targets of results) {
-    assert.deepEqual(targets, { environmentUrls: [], tagUrls: [] });
+  for (const lookup of results) {
+    assert.equal(lookup.ok, false);
+    assert.match(lookup.reason, CI_TOKEN_HINT);
   }
   assert.equal(fetchMock.mock.callCount(), 0);
   assert.equal(warnings.length, 1);

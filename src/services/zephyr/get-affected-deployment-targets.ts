@@ -1,5 +1,6 @@
 import { warning } from "@actions/core";
-import { type DeployResult, getToken } from "zephyr-agent";
+import type { DeployResult } from "zephyr-agent";
+import { getToken } from "zephyr-agent";
 
 import type { PreviewDeploymentTarget } from "../../types/preview-environment";
 
@@ -23,6 +24,9 @@ export interface AffectedDeploymentTargets {
   environmentUrls: PreviewDeploymentTarget[];
   tagUrls: PreviewDeploymentTarget[];
 }
+
+export type DeployedVersionsLookup =
+  { ok: false; reason: string } | { ok: true; response: unknown };
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -125,35 +129,31 @@ function getDeployedVersionsUrl(snapshot: DeployResult["snapshot"]): URL {
   return new URL(`/v2/application/${path}/versions-deployed?type=all`, apiUrl);
 }
 
-export async function getAffectedDeploymentTargets(
-  deployResult: DeployResult,
+export async function fetchDeployedVersions(
+  snapshot: DeployResult["snapshot"],
   resolveAccessToken: () => Promise<string | undefined> = getZephyrAccessToken
-): Promise<AffectedDeploymentTargets> {
+): Promise<DeployedVersionsLookup> {
   try {
     const token = await resolveAccessToken();
     if (!token) {
-      return { environmentUrls: [], tagUrls: [] };
+      return { ok: false, reason: MISSING_TOKEN_WARNING };
     }
 
-    const response = await fetch(
-      getDeployedVersionsUrl(deployResult.snapshot),
-      {
-        headers: { Authorization: `Bearer ${token}` },
-      }
-    );
+    const response = await fetch(getDeployedVersionsUrl(snapshot), {
+      headers: { Authorization: `Bearer ${token}` },
+    });
 
     if (!response.ok) {
       throw new Error(`Zephyr API returned ${response.status}`);
     }
 
-    const data: unknown = await response.json();
-    return findAffectedDeploymentTargets(
-      data,
-      deployResult.snapshot.snapshot_id
-    );
+    return { ok: true, response: await response.json() };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     warning(`Could not discover affected Zephyr URLs: ${message}`);
-    return { environmentUrls: [], tagUrls: [] };
+    return {
+      ok: false,
+      reason: `Could not read deployed versions from Zephyr: ${message}`,
+    };
   }
 }
