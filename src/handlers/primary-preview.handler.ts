@@ -1,17 +1,12 @@
-import { getInput, setOutput as setGhOutput, warning } from "@actions/core";
-import { context, getOctokit } from "@actions/github";
+import { setOutput as setGhOutput, warning } from "@actions/core";
+import { context } from "@actions/github";
 
 import { setOutput } from "../services/github/set-output.service";
 import { updateComment } from "../services/github/update-comment.service";
 import { loadPreviewDeployments } from "../services/zephyr/create-preview-environments.service";
-import type {
-  LivePullRequest,
-  PullRequestHead,
-} from "../services/zephyr/primary-preview";
-import {
-  findLivePullRequestFailure,
-  selectPrimaryPreview,
-} from "../services/zephyr/primary-preview";
+import type { PullRequestHead } from "../services/zephyr/primary-preview";
+import { selectPrimaryPreview } from "../services/zephyr/primary-preview";
+import type { PreviewEnvironment } from "../types/preview-environment";
 import type {
   PrimaryPreviewInputs,
   PrimaryPreviewStatus,
@@ -27,7 +22,7 @@ export function reportPrimaryPreviewError(reason: string): void {
   setGhOutput("primary_preview_error", reason);
 }
 
-function getPullRequest(): PullRequestHead & { number: number } {
+function getPullRequest(): PullRequestHead {
   const pullRequest = context.payload.pull_request;
 
   if (!pullRequest) {
@@ -35,23 +30,56 @@ function getPullRequest(): PullRequestHead & { number: number } {
   }
 
   return {
-    number: pullRequest.number,
     ref: pullRequest.head.ref,
     sha: pullRequest.head.sha,
   };
 }
 
-async function getLivePullRequest(
-  pullNumber: number
-): Promise<LivePullRequest> {
-  const octokit = getOctokit(getInput("github_token"));
-  const { data } = await octokit.rest.pulls.get({
-    owner: context.repo.owner,
-    pull_number: pullNumber,
-    repo: context.repo.repo,
-  });
+async function resolvePrimaryPreview(
+  inputs: EnabledPrimaryPreviewInputs,
+  head: PullRequestHead
+): Promise<{
+  previewEnvironments: PreviewEnvironment[];
+  primaryPreview: PrimaryPreviewStatus;
+}> {
+  if (inputs.status === "unavailable") {
+    return {
+      previewEnvironments: [],
+      primaryPreview: { ...inputs, sourceSha: head.sha },
+    };
+  }
 
-  return { headSha: data.head.sha, state: data.state };
+  try {
+    const deployments = await loadPreviewDeployments({
+      startedAt: Number(inputs.request.buildStartedAt),
+      sha: head.sha,
+      ref: head.ref,
+    });
+    return {
+      previewEnvironments: deployments.map(
+        ({ previewEnvironment }) => previewEnvironment
+      ),
+      primaryPreview: selectPrimaryPreview(
+        inputs.request,
+        deployments,
+        head,
+        inputs.upstreamError
+      ),
+    };
+  } catch (error) {
+    warning(`Could not read Zephyr deployment results: ${String(error)}`);
+    return {
+      previewEnvironments: [],
+      primaryPreview: {
+        applicationUid: inputs.request.applicationUid,
+        reason:
+          inputs.upstreamError ||
+          "Could not read this build's deployment results. Check the Zephyr build logs.",
+        sourceSha: head.sha,
+        status: "unavailable",
+      },
+    };
+  }
 }
 
 export async function handlePrimaryPreview(
@@ -60,31 +88,22 @@ export async function handlePrimaryPreview(
 ): Promise<void> {
   try {
     const pullRequest = getPullRequest();
-    const deployments =
-      inputs.status === "requested" ? await loadPreviewDeployments() : [];
-    const previewEnvironments = deployments.map(
-      ({ previewEnvironment }) => previewEnvironment
+    const { previewEnvironments, primaryPreview } = await resolvePrimaryPreview(
+      inputs,
+      pullRequest
     );
-    const primaryPreview: PrimaryPreviewStatus =
-      inputs.status === "requested"
-        ? selectPrimaryPreview(inputs.request, deployments, pullRequest)
-        : { ...inputs, sourceSha: pullRequest.sha };
-
+    const failure = await updateComment(
+      previewEnvironments,
+      prActionType,
+      primaryPreview
+    );
+    if (failure) {
+      reportPrimaryPreviewError(failure);
+      return;
+    }
     if (previewEnvironments.length > 0) {
       setOutput(previewEnvironments);
     }
-
-    const livePullRequestFailure = findLivePullRequestFailure(
-      await getLivePullRequest(pullRequest.number),
-      pullRequest
-    );
-
-    if (livePullRequestFailure) {
-      reportPrimaryPreviewError(livePullRequestFailure);
-      return;
-    }
-
-    await updateComment(previewEnvironments, prActionType, primaryPreview);
 
     if (primaryPreview.status === "ready") {
       setGhOutput("primary_preview", JSON.stringify(primaryPreview.preview));

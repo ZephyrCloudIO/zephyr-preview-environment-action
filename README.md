@@ -117,14 +117,15 @@ Comments will then use the GitHub App's `<app-slug>[bot]` identity and profile i
 
 ### Inputs
 
-| Input                     | Description                                                          | Required |
-| ------------------------- | -------------------------------------------------------------------- | -------- |
-| `github_token`            | GitHub token for API access                                          | ✅ Yes   |
-| `primary_application_uid` | Application UID of the primary preview host, such as `host.web.acme` | No       |
-| `primary_tag`             | Name of the Zephyr tag that serves the primary preview               | No       |
-| `primary_tag_id`          | ID of that Zephyr tag                                                | No       |
-| `primary_tag_url`         | Exact https origin Zephyr returned for that tag                      | No       |
-| `primary_preview_error`   | Reason the primary preview could not be built; marks it unavailable  | No       |
+| Input                      | Description                                                          | Required |
+| -------------------------- | -------------------------------------------------------------------- | -------- |
+| `github_token`             | GitHub token for API access                                          | ✅ Yes   |
+| `primary_application_uid`  | Application UID of the primary preview host, such as `host.web.acme` | No       |
+| `primary_build_started_at` | Unix time in milliseconds recorded immediately before building       | No       |
+| `primary_tag`              | Name of the Zephyr tag that serves the primary preview               | No       |
+| `primary_tag_id`           | ID of that Zephyr tag                                                | No       |
+| `primary_tag_url`          | Exact https origin Zephyr returned for that tag                      | No       |
+| `primary_preview_error`    | Reason the primary preview could not be built; marks it unavailable  | No       |
 
 ### Outputs
 
@@ -136,7 +137,7 @@ Comments will then use the GitHub App's `<app-slug>[bot]` identity and profile i
 
 ### Primary preview
 
-Without the `primary_*` inputs the action behaves as before. To give reviewers one stable link per pull request, create a Zephyr tag that follows the pull request branch, build the host, then pass the tag's identity to the action. The four `primary_application_uid`, `primary_tag`, `primary_tag_id` and `primary_tag_url` inputs are required together. Pass `primary_tag_url` exactly as Zephyr returned it; the action does not build tag URLs.
+Without the `primary_*` inputs the action behaves as before. To give reviewers one stable link per pull request, create a Zephyr tag that follows the pull request branch, build the host, then pass the tag's identity to the action. Set `primary_application_uid`, `primary_build_started_at`, `primary_tag`, `primary_tag_id` and `primary_tag_url` together. Pass `primary_tag_url` exactly as Zephyr returned it; the action does not build tag URLs.
 
 The action publishes the tag as the primary preview only when all of these hold:
 
@@ -159,13 +160,21 @@ Then the summary shows a **Primary preview** row with the tag link, the commit a
 }
 ```
 
-Primary mode shows only deployments from this run. When verification fails, the summary shows the reason instead of deployment links, and `primary_preview_error` replaces `primary_preview`. When the pull request is closed or its head moved on, the run does not touch the summary. Pass `primary_preview_error` if provisioning or the build failed so the action can mark the same summary unavailable.
+Record `primary_build_started_at` immediately before the build on the same runner. Primary mode excludes results cached before that time or from a different commit or branch. When verification fails, the summary shows the reason and `primary_preview_error` replaces `primary_preview`. A verified immutable host version remains available for diagnosis only, never as the preview. When the pull request is closed or its head moved on, the run does not touch the summary. Pass `primary_preview_error` if provisioning or the build failed so the action can mark the same summary unavailable.
 
 Version and dashboard links for every other application keep working as before.
 
 <!-- x-release-please-start-version -->
 
 ```yaml
+- name: Build the preview after provisioning the tag
+  id: build
+  env:
+    ZE_CI_TOKEN: ${{ secrets.ZE_CI_TOKEN }}
+  run: |
+    echo "started_at=$(node -p 'Date.now()')" >> "$GITHUB_OUTPUT"
+    npm run build
+
 - name: Zephyr Preview Environments
   id: zephyr-preview
   if: ${{ !cancelled() }}
@@ -175,10 +184,11 @@ Version and dashboard links for every other application keep working as before.
   with:
     github_token: ${{ secrets.GITHUB_TOKEN }}
     primary_application_uid: host.web.acme
+    primary_build_started_at: ${{ steps.build.outputs.started_at }}
     primary_tag: ${{ steps.tag.outputs.name }}
     primary_tag_id: ${{ steps.tag.outputs.id }}
     primary_tag_url: ${{ steps.tag.outputs.url }}
-    primary_preview_error: ${{ steps.tag.outcome == 'failure' && 'The preview tag could not be ensured.' || '' }}
+    primary_preview_error: ${{ steps.tag.outcome != 'success' && 'The preview tag could not be ensured.' || steps.build.outcome != 'success' && 'The build failed.' || '' }}
 ```
 
 <!-- x-release-please-end -->

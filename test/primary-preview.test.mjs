@@ -13,6 +13,7 @@ const HEAD = { ref: "feature/checkout", sha: "a".repeat(40) };
 const TAG_URL = "https://host-tag.example.test";
 const REQUEST = {
   applicationUid: HOST_UID,
+  buildStartedAt: "1750000000000",
   tagId: "tag-42",
   tagName: "eph-pr-42",
   tagUrl: TAG_URL,
@@ -24,6 +25,7 @@ function deployment(applicationUid, overrides = {}) {
     deployResult: {
       snapshot: {
         application_uid: applicationUid,
+        createdAt: Number(REQUEST.buildStartedAt) + 1,
         git: { branch: HEAD.ref, commit: HEAD.sha },
         snapshot_id: snapshotId,
         ...overrides.snapshot,
@@ -83,6 +85,8 @@ function assertUnavailable(status, pattern) {
 }
 
 const MISSING_TAG_ID_PATTERN = /Missing: primary_tag_id\./u;
+const CACHED_BUILD_PATTERN = /predates this build/u;
+const FAILED_BUILD_PATTERN = /Stale HTML/u;
 const HTTPS_ORIGIN_PATTERN = /https origin/u;
 const NO_HOST_RESULT_PATTERN =
   /no Zephyr deploy result for host\.web\.acme \(deployed: remote\.web\.acme\)/u;
@@ -111,6 +115,7 @@ const HEAD_MOVED_PATTERN = /head moved to c{40}/u;
 
 const ALL_INPUTS = {
   primary_application_uid: HOST_UID,
+  primary_build_started_at: REQUEST.buildStartedAt,
   primary_tag: "eph-pr-42",
   primary_tag_id: "tag-42",
   primary_tag_url: TAG_URL,
@@ -246,6 +251,36 @@ test("rejects builds that are not from the pull request head", () => {
     ),
     WRONG_BRANCH_PATTERN
   );
+});
+
+test("a prior run of the same commit cannot supply a preview or diagnostic", () => {
+  const result = selectPrimaryPreview(
+    REQUEST,
+    [
+      deployment(HOST_UID, {
+        snapshot: { createdAt: Number(REQUEST.buildStartedAt) - 1 },
+      }),
+    ],
+    HEAD
+  );
+  assertUnavailable(result, CACHED_BUILD_PATTERN);
+  assert.equal(result.diagnosticVersionUrl, undefined);
+});
+
+test("a current host version is diagnostic only if tag verification fails", () => {
+  const host = deployment(HOST_UID, { entities: [] });
+  const result = selectPrimaryPreview(REQUEST, [host], HEAD);
+  assertUnavailable(result, MISSING_TAG_PATTERN);
+  assert.equal(result.diagnosticVersionUrl, host.deployResult.urls[0]);
+  assert.equal(result.preview, undefined);
+  const failed = selectPrimaryPreview(
+    REQUEST,
+    [deployment(HOST_UID)],
+    HEAD,
+    "Stale HTML"
+  );
+  assertUnavailable(failed, FAILED_BUILD_PATTERN);
+  assert.equal(failed.diagnosticVersionUrl, host.deployResult.urls[0]);
 });
 
 test("rejects a tag that still serves an earlier snapshot", () => {

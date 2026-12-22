@@ -45,9 +45,12 @@ export function buildPrimaryPreviewSection(
     ? ` for ${escapeMarkdownText(primaryPreview.applicationUid)}`
     : "";
 
+  const diagnostic = primaryPreview.diagnosticVersionUrl
+    ? `\n\n[Immutable version for diagnosis only](${primaryPreview.diagnosticVersionUrl})`
+    : "";
   return `${heading}
 
-❌ **Unavailable**${application} at ${buildCommitLink(primaryPreview.sourceSha, getCommitUrl)}: ${escapeMarkdownText(primaryPreview.reason)}`;
+❌ **Unavailable**${application} at ${buildCommitLink(primaryPreview.sourceSha, getCommitUrl)}: ${escapeMarkdownText(primaryPreview.reason)}${diagnostic}`;
 }
 
 function buildTargetRows(

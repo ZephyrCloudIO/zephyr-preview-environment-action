@@ -3,6 +3,7 @@ import { context, getOctokit } from "@actions/github";
 
 import type { PreviewEnvironment } from "../../types/preview-environment";
 import type { PrimaryPreviewStatus } from "../../types/primary-preview";
+import { findLivePullRequestFailure } from "../zephyr/primary-preview";
 import { createComment } from "./create-comment.service";
 import {
   getCommentBody,
@@ -19,7 +20,7 @@ export async function updateComment(
   previewEnvironments: PreviewEnvironment[],
   prActionType?: "updated" | "closed",
   primaryPreview?: PrimaryPreviewStatus
-): Promise<void> {
+): Promise<string | undefined> {
   const githubToken = getInput("github_token");
   const octokit = getOctokit(githubToken);
 
@@ -55,6 +56,20 @@ export async function updateComment(
   );
   if (!operation) {
     return;
+  }
+  if (primaryPreview) {
+    const { data } = await octokit.rest.pulls.get({
+      owner,
+      pull_number: prNumber,
+      repo: repoName,
+    });
+    const failure = findLivePullRequestFailure(
+      { headSha: data.head.sha, state: data.state },
+      { sha: payload.pull_request.head.sha, ref: payload.pull_request.head.ref }
+    );
+    if (failure) {
+      return failure;
+    }
   }
   if (operation === "create-active") {
     await createComment(mergedPreviewEnvironments, primaryPreview);

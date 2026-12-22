@@ -6,9 +6,11 @@ import type {
 import type { PreviewDeployment } from "./create-preview-environments.service";
 
 export const PRIMARY_PREVIEW_ERROR_INPUT = "primary_preview_error";
+const UNIX_MILLISECONDS = /^[1-9]\d{12}$/u;
 
 const PRIMARY_PREVIEW_REQUEST_INPUTS = [
   ["applicationUid", "primary_application_uid"],
+  ["buildStartedAt", "primary_build_started_at"],
   ["tagName", "primary_tag"],
   ["tagId", "primary_tag_id"],
   ["tagUrl", "primary_tag_url"],
@@ -63,14 +65,13 @@ export function parsePrimaryPreviewInputs(
   const upstreamError = readInput(PRIMARY_PREVIEW_ERROR_INPUT);
   const applicationUid = request.applicationUid || undefined;
 
-  if (upstreamError) {
-    return { applicationUid, reason: upstreamError, status: "unavailable" };
-  }
-
   const missingInputs = PRIMARY_PREVIEW_REQUEST_INPUTS.filter(
     ([key]) => !request[key]
   ).map(([, name]) => name);
 
+  if (upstreamError && missingInputs.length > 0) {
+    return { applicationUid, reason: upstreamError, status: "unavailable" };
+  }
   if (missingInputs.length === PRIMARY_PREVIEW_REQUEST_INPUTS.length) {
     return { status: "disabled" };
   }
@@ -78,7 +79,19 @@ export function parsePrimaryPreviewInputs(
   if (missingInputs.length > 0) {
     return {
       applicationUid,
-      reason: `Set primary_application_uid, primary_tag, primary_tag_id and primary_tag_url together. Missing: ${missingInputs.join(", ")}.`,
+      reason: `Set all primary preview inputs together. Missing: ${missingInputs.join(", ")}.`,
+      status: "unavailable",
+    };
+  }
+
+  if (
+    !UNIX_MILLISECONDS.test(request.buildStartedAt) ||
+    Number(request.buildStartedAt) > Date.now()
+  ) {
+    return {
+      applicationUid,
+      reason:
+        "Set primary_build_started_at to the build start time in Unix milliseconds.",
       status: "unavailable",
     };
   }
@@ -91,15 +104,9 @@ export function parsePrimaryPreviewInputs(
     };
   }
 
-  return {
-    request: {
-      applicationUid: request.applicationUid,
-      tagId: request.tagId,
-      tagName: request.tagName,
-      tagUrl: request.tagUrl,
-    },
-    status: "requested",
-  };
+  return upstreamError
+    ? { request, status: "requested", upstreamError }
+    : { request, status: "requested" };
 }
 
 function getDeployedTargets(response: unknown): DeployedTarget[] {
@@ -192,6 +199,10 @@ function findPrimaryDeployment(
   const [{ deployResult: host }] = primaryDeployments;
   const { git } = host.snapshot;
 
+  if (!(host.snapshot.createdAt >= Number(request.buildStartedAt))) {
+    return `The ${applicationUid} deployment predates this build or has no creation time. Build and deploy the host in this job.`;
+  }
+
   if (git.commit !== head.sha) {
     return `The ${applicationUid} build is from commit ${git.commit}, not the pull request head ${head.sha}. Check out the pull request head commit before building.`;
   }
@@ -214,9 +225,14 @@ function findPrimaryDeployment(
 export function selectPrimaryPreview(
   request: PrimaryPreviewRequest,
   deployments: PrimaryDeployment[],
-  head: PullRequestHead
+  head: PullRequestHead,
+  upstreamError?: string
 ): PrimaryPreviewStatus {
-  const unavailable = (reason: string): PrimaryPreviewStatus => ({
+  const unavailable = (
+    reason: string,
+    diagnosticVersionUrl?: string
+  ): PrimaryPreviewStatus => ({
+    diagnosticVersionUrl,
     applicationUid: request.applicationUid,
     reason,
     sourceSha: head.sha,
@@ -225,15 +241,20 @@ export function selectPrimaryPreview(
   const primaryDeployment = findPrimaryDeployment(request, deployments, head);
 
   if (typeof primaryDeployment === "string") {
-    return unavailable(primaryDeployment);
+    return unavailable(upstreamError || primaryDeployment);
   }
 
   const { deployedVersions, deployResult } = primaryDeployment;
   const { snapshot } = deployResult;
+  const [versionUrl] = deployResult.urls;
 
+  if (upstreamError) {
+    return unavailable(upstreamError, versionUrl);
+  }
   if (!deployedVersions.ok) {
     return unavailable(
-      `Could not verify tag "${request.tagName}": ${deployedVersions.reason}`
+      `Could not verify tag "${request.tagName}": ${deployedVersions.reason}`,
+      versionUrl
     );
   }
 
@@ -244,7 +265,7 @@ export function selectPrimaryPreview(
   );
 
   if (tagFailure) {
-    return unavailable(tagFailure);
+    return unavailable(tagFailure, versionUrl);
   }
 
   return {
@@ -255,7 +276,7 @@ export function selectPrimaryPreview(
       url: request.tagUrl,
       sourceSha: snapshot.git.commit,
       snapshotId: snapshot.snapshot_id,
-      versionUrl: deployResult.urls[0],
+      versionUrl,
     },
     status: "ready",
   };

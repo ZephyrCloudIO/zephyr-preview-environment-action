@@ -1,5 +1,5 @@
 import type { DeployResult } from "zephyr-agent";
-import { getAllAppDeployResults, getAllDeployedApps } from "zephyr-agent";
+import { getAllAppDeployResults } from "zephyr-agent";
 
 import type { PreviewEnvironment } from "../../types/preview-environment";
 import type { DeployedVersionsLookup } from "./get-affected-deployment-targets";
@@ -18,13 +18,23 @@ export interface PreviewDeployment {
   previewEnvironment: PreviewEnvironment;
 }
 
-export async function loadPreviewDeployments(): Promise<PreviewDeployment[]> {
-  const allDeployedApps = await getAllDeployedApps();
-  const allAppDeployResults = await getAllAppDeployResults();
+export async function loadPreviewDeployments(build?: {
+  startedAt: number;
+  sha: string;
+  ref: string;
+}): Promise<PreviewDeployment[]> {
+  const results = Object.values(await getAllAppDeployResults());
+  const deployments = build
+    ? results.filter(
+        ({ snapshot }) =>
+          snapshot.createdAt >= build.startedAt &&
+          snapshot.git.commit === build.sha &&
+          snapshot.git.branch === build.ref
+      )
+    : results;
 
   return await Promise.all(
-    allDeployedApps.map(async (deployedApp) => {
-      const deployResult = allAppDeployResults[deployedApp];
+    deployments.map(async (deployResult) => {
       const { snapshot, urls } = deployResult;
       const deployedVersions = await fetchDeployedVersions(snapshot);
       const affectedTargets = findAffectedDeploymentTargets(

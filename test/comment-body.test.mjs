@@ -109,6 +109,7 @@ test("an unavailable primary preview shows the reason without any tag link", () 
     {
       applicationUid: "host.web.acme",
       reason: "Tag <b> serves snapshot old.",
+      diagnosticVersionUrl: "https://diag.example.test",
       sourceSha: COMMIT_SHA,
       status: "unavailable",
     },
@@ -116,5 +117,10 @@ test("an unavailable primary preview shows the reason without any tag link", () 
   );
 
   assert.match(section, UNAVAILABLE_PATTERN);
+  assert.ok(
+    section.includes(
+      "[Immutable version for diagnosis only](https://diag.example.test)"
+    )
+  );
   assert.doesNotMatch(section, TAG_ORIGIN_PATTERN);
 });

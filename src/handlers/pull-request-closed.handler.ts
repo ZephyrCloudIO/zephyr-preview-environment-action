@@ -11,6 +11,7 @@ export async function handlePullRequestClosed(
     reportPrimaryPreviewError(
       "The pull request is closed, so no primary preview is published."
     );
+    return;
   }
 
   const previewEnvironments = await createPreviewEnvironments();

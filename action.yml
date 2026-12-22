@@ -12,6 +12,9 @@ inputs:
   primary_application_uid:
     description: "Application UID of the primary preview host (app.repo.org). Set together with primary_tag, primary_tag_id and primary_tag_url to publish that tag as the primary preview."
     required: false
+  primary_build_started_at:
+    description: "Unix time in milliseconds recorded before building. Rejects cached deployments from earlier runs."
+    required: false
   primary_tag:
     description: "Name of the Zephyr tag that serves the primary preview."
     required: false
