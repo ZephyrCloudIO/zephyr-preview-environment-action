@@ -7,7 +7,7 @@ settings:
 overrides:
   qs: '>=6.14.1'
   form-data: 4.0.6
-  axios: 1.20.0
+  axios: 1.21.0
   undici: 6.29.1
   '@isaacs/brace-expansion': '>=5.0.1'
   '@babel/core': 7.29.17
@@ -1336,8 +1336,8 @@ packages:
     resolution: {integrity: sha512-+q/t7Ekv1EDY2l6Gda6LLiX14rU9TV20Wa3ofeQmwPFZbOMo9DXrLbOjFaaclkXKWidIaopwAObQDqwWtGUjqg==}
     engines: {node: '>= 4.0.0'}
 
-  axios@1.20.0:
-    resolution: {integrity: sha512-r8aOh8j9cGKpgQAqpzrUHnSIc6a59Y3Xf/cv8sy1DrHCkZHzQGEuoq1tARk6qSyDdtQGSDgpb9kFlruzPvrgwg==}
+  axios@1.21.0:
+    resolution: {integrity: sha512-YCzXMB53Q9PZBsh7yN7wtapit4WepwcHS2fP8QhGsBxSz5YtgYobV7GGlWlAJi+RxfU77GQTQi2DSLUma42EYA==}
 
   balanced-match@4.0.4:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
@@ -2829,7 +2829,7 @@ snapshots:
       '@module-federation/third-party-dts-extractor': 2.3.1
       adm-zip: 0.6.1
       ansi-colors: 4.1.3
-      axios: 1.20.0(debug@4.4.3)
+      axios: 1.21.0(debug@4.4.3)
       fs-extra: 9.1.0
       isomorphic-ws: 5.0.0(ws@8.23.0)
       node-schedule: 2.1.1
@@ -3428,7 +3428,7 @@ snapshots:
   at-least-node@1.0.0:
     optional: true
 
-  axios@1.20.0(debug@4.4.3):
+  axios@1.21.0(debug@4.4.3):
     dependencies:
       follow-redirects: 1.16.0(debug@4.4.3)
       form-data: 4.0.6
@@ -4427,7 +4427,7 @@ snapshots:
     dependencies:
       '@bybrave/proper-lockfile2': 5.0.0
       '@toon-format/toon': 4.1.1
-      axios: 1.20.0(debug@4.4.3)
+      axios: 1.21.0(debug@4.4.3)
       ci-info: 4.4.0
       debug: 4.4.3
       eventsource: 5.1.2
@@ -4444,7 +4444,7 @@ snapshots:
     dependencies:
       '@bybrave/proper-lockfile2': 5.0.0
       '@toon-format/toon': 4.1.1
-      axios: 1.20.0(debug@4.4.3)
+      axios: 1.21.0(debug@4.4.3)
       ci-info: 4.4.0
       debug: 4.4.3
       eventsource: 5.1.2
